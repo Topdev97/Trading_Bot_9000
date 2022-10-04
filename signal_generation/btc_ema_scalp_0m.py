@@ -5,6 +5,7 @@ import numpy as np
 import sqlalchemy
 import pymysql
 from dotenv import load_dotenv
+import numpy
 import os
 import time
 from sqlalchemy import create_engine  
@@ -24,17 +25,23 @@ conn = engine.connect()
 while True:
 
 	df = pd.read_sql(f"SELECT * FROM binance_btc_trades ORDER BY id DESC LIMIT 600", conn)   
-	df['lastprice'] = df['price'].shift(1).astype(float)
+	df.index = df.set_index(pd.DatetimeIndex(df["id"]))
+
 	df['price'] = df['price'].astype(float)                                                                                
-	df['lastprice'] = df['lastprice'].astype(float) 	
+	df['qty'] = df['qty'].astype(float)
+	df['lastprice'] = df['price'].shift(1).astype(float)
+	                                                                       
+	df['vprice'] = (df['price']-df['lastprice'])*df['qty']
+	df['price'] = df['vprice'].rolling(2).mean()/df['qty'].rolling(2).mean()
+	df['lastprice'] = df['price'].shift(1).astype(float)
+	
 	df=df[df['qty']!=0]
 	df.isna().sum()
-	df.reset_index(inplace=True)
 	df.sort_values('id')
 
-	df["EMA50"] = ta.ema(df.price, length=100)
-	df["EMA100"] = ta.ema(df.price, length=200)
-	df["EMA150"] = ta.ema(df.price, length=300)
+	df["EMA50"] = ta.ema(df.price, length=50)
+	df["EMA100"] = ta.ema(df.price, length=100)
+	df["EMA150"] = ta.ema(df.price, length=150)
 
 	backrollingN = 10
 	df['slopeEMA50'] = df['EMA50'].diff(periods=1)
@@ -69,7 +76,7 @@ while True:
 	#time.sleep(.1)
 	df['TotSignal']=TotSignal
 	#	print(df[['TotSignal', 'price', 'lastprice']])
-	print(df)
+	print(df[['price' , 'lastprice' , 'qty']])
 	current_signal = df['TotSignal'].iloc[-1]
 	rs = conn.execute(f'UPDATE signals SET ema_scalp_0m={current_signal} WHERE anchor=1')
 	#if current_signal > 0:

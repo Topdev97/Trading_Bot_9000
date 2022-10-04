@@ -21,6 +21,9 @@ engine = create_engine(f"mysql+pymysql://{username}:{password}@{host}/{dbname}",
 
 conn = engine.connect()     
 
+last_signal_3m = 9
+last_signal_1m = 9
+
 while True:
 
 	df = make_binance_btc_ohlcv.return_dataframe('1m')
@@ -29,7 +32,8 @@ while True:
 	df=df[df['Volume']!=0]
 	df.isna().sum()
 	df.reset_index(inplace=True)
-
+	timestamp = df['Timestamp'].max()
+	close = df['Close'].iloc[-1]
 	df["EMA50"] = ta.ema(df.Close, length=50)
 	df["EMA100"] = ta.ema(df.Close, length=100)
 	df["EMA150"] = ta.ema(df.Close, length=150)
@@ -67,8 +71,7 @@ while True:
 
 	print (df.tail())
 
-	current_signal = df['TotSignal'].iloc[-1]
-	rs = conn.execute(f'UPDATE signals SET ema_scalp_1m={current_signal} WHERE anchor=1')
+	signal_1m = df['TotSignal'].iloc[-1]
 
 	#####################################################################################################################
 
@@ -110,6 +113,15 @@ while True:
 
 	df['TotSignal']=TotSignal
 
-	current_signal = df['TotSignal'].iloc[-1]
-	rs = conn.execute(f'UPDATE signals SET ema_scalp_3m={current_signal} WHERE anchor=1')
-	time.sleep(.5)
+	signal_3m = df['TotSignal'].iloc[-1]
+	timestamp = df['Timestamp'].iloc[-1]
+	
+	if (signal_1m != last_signal_1m) or (signal_3m != last_signal_3m):
+
+		rs = conn.execute(f'INSERT INTO signals (timestamp, price, ema_scalp_1m, ema_scalp_3m) VALUES ({timestamp},{close}, {signal_1m}, {signal_3m})')
+		last_signal_3m = signal_3m
+		last_signal_1m = signal_1m
+
+	time.sleep(.1)
+
+	

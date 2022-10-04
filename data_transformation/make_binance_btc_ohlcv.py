@@ -2,10 +2,13 @@
 ###          	OHLCV Data Importer             ####
 ####################################################
 
-import fire
+def main(period):
 
+	import pandas as pd
+	df = return_dataframe(period)
+	print(df)
 
-def return_dataframe(period='1d'):
+def return_dataframe(period):
 	
 	import talib #comment out this line to run without talib dependency
 	import sqlalchemy
@@ -18,7 +21,6 @@ def return_dataframe(period='1d'):
 	import pandas_ta as pta #use pip install pandas_ta
 	from dotenv import load_dotenv
 	import os
-
 
 	load_dotenv()
 	host = os.getenv("HOST")
@@ -47,6 +49,10 @@ def return_dataframe(period='1d'):
 
 	df['Prev_Close'] = df['Close'].shift(1)
 	df['Bar_Change'] = df['Close'] - df['Prev_Close']
+	df['Bar_Change_30MA'] = df['Bar_Change'].rolling(30).mean()
+	df['Bar_Change_10MA'] = df['Bar_Change'].rolling(10).mean()
+	df['Bar_Change_5MA'] = df['Bar_Change'].rolling(5).mean()
+	
 	df['Intrabar_Change'] = df['Close'] - df['Open']
 
 	df['Bar_Range'] = df['High'] - df['Low']
@@ -148,10 +154,11 @@ def return_dataframe(period='1d'):
 	df.drop('ULR', axis=1, inplace = True)
 	df.drop('LUR', axis=1, inplace = True)
 	df.drop('BODYA', axis=1, inplace = True)
-
 	return df
-	#	print(df.tail(20))
-
+	
 if __name__ == '__main__':
+	
+	import fire	
+	fire.Fire(main)
 
-	fire.Fire(return_dataframe)
+

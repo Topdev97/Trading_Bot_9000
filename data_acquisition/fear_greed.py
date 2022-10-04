@@ -1,28 +1,29 @@
-import time
-import pandas as pd
-import numpy as np
-import json
-import hvplot.pandas
-import requests
-import yfinance as yf
-import datetime
-import sqlalchemy
-import pymysql
-import os
-from dotenv import load_dotenv
-from sqlalchemy import create_engine
+def get_fear_greed_daily_data():
 
-load_dotenv()
+	import time
+	import pandas as pd
+	import numpy as np
+	import json
+	import hvplot.pandas
+	import requests
+	import yfinance as yf
+	import datetime
+	import sqlalchemy
+	import pymysql
+	import os
+	from dotenv import load_dotenv
+	from sqlalchemy import create_engine
 
-host = os.getenv("HOST")
-dbname = os.getenv("DBNAME")
-username = os.getenv("USERNAME")
-password = os.getenv("PASSWORD")
+	load_dotenv()
 
-engine = create_engine(f"mysql+pymysql://{username}:{password}@{host}/{dbname}",)
-conn = engine.connect
+	host = os.getenv("HOST")
+	dbname = os.getenv("DBNAME")
+	username = os.getenv("USERNAME")
+	password = os.getenv("PASSWORD")
 
-while True:
+	engine = create_engine(f"mysql+pymysql://{username}:{password}@{host}/{dbname}",)
+	conn = engine.connect
+
 
 	# use GET method and connect to API endpoint (Fear and Greed Index API)
 	r = requests.get('https://api.alternative.me/fng/?limit=0')
@@ -36,11 +37,11 @@ while True:
 	# convert timestamp to usable format
 	df['timestamp_temp'] = (df['timestamp']).astype(int)
 	df['timestamp'] = pd.to_datetime(df['timestamp'], unit='s')
-	
+
 	# set index to timsetamp
-	
+
 	df = df.set_index('timestamp')
-	
+
 	# reorganize data to oldest data points first
 	df = df[::-1]
 
@@ -59,7 +60,29 @@ while True:
 	data_df = data_df.dropna()
 
 	data_df['Change'] = data_df['value_classification'].ne(data_df['value_classification'].shift().bfill()).astype(int)
-	
+
+	# convert the value_classifications to integers for use in machine learning models
+	classification_int = []
+
+	for string in data_df['value_classification']:
+
+		if string == 'Extreme Fear':
+			classification_int.append(int(0))
+
+		elif string == 'Fear':
+			classification_int.append(int(1))
+
+		elif string == 'Neutral':
+			classification_int.append(int(2))
+
+		elif string == 'Greed':
+			classification_int.append(int(3))
+
+		elif string == 'Extreme Greed':
+			classification_int.append(int(4))
+
+	data_df['classification_int'] = classification_int	
+
 	try:
 		last_timestamp = engine.execute("SELECT timestamp_temp FROM fear_greed ORDER BY timestamp_temp DESC LIMIT 1;")                                                 
 		last_timestamp = last_timestamp.fetchone()
@@ -72,7 +95,7 @@ while True:
 		print(last_timestamp)
 
 	if last_timestamp != 9999999999:
-	
+
 		data_df = data_df.dropna()
 		#data_df['timestamp_temp'] = int(data_df['timestamp_temp'])
 		data_df=data_df[data_df['timestamp_temp'] > last_timestamp]
